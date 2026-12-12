@@ -46,7 +46,7 @@ React/Vite frontend
 
 ## Requirements
 
-- Node.js 18 or newer
+- Node.js 22.12 or newer (frontend Vite/React Router toolchain)
 - npm
 - Optional free Gemini API key
 
@@ -212,6 +212,8 @@ Free-tier limitations to expect:
 
 ## Test And Build
 
+Frontend routing, SEO decisions, modified files and the deployment checklist are documented in [frontend/ROUTING_SEO.md](frontend/ROUTING_SEO.md).
+
 Run backend tests:
 
 ```bash
@@ -225,6 +227,8 @@ Run frontend checks:
 cd frontend
 npm run lint
 npm run build
+npx playwright install chromium
+npm test
 ```
 
 ## Project Structure

@@ -1,6 +1,10 @@
-﻿import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo } from "react";
 import "./styles/globalStyles.js";
-import { API_BASE, FEEDS, TAMIL_FEED } from "./constants/news.js";
+import { Link, Navigate, useLocation } from "react-router-dom";
+import { FEEDS, TAMIL_FEED } from "./constants/news.js";
+import { CATEGORY_LABELS, categoryPath, feedPath, pageMetadata, resolvePage } from "./utils/routes.js";
+import useNewsResource from "./utils/useNewsResource.js";
+import SEO from "./components/SEO.jsx";
 import { TRANSLATIONS } from "./constants/translations.js";
 import { applyTheme } from "./utils/theme.js";
 import {
@@ -16,30 +20,51 @@ import {
   SkeletonList,
   EmptyState,
 } from "./components/index.jsx";
+function TabPill({ label, icon, on, to, feed }) {
+  return (
+    <Link to={to} aria-current={on ? "page" : undefined} style={{
+      fontSize:12, fontWeight: on ? 600 : 400,
+      color: on ? feed.ink : "var(--text3)",
+      background: on ? feed.fill : "transparent",
+      border: on ? `1px solid ${feed.accent}40` : "1px solid transparent",
+      borderRadius:100, padding:"6px 16px",
+      display:"flex", alignItems:"center", gap:5,
+      transition:"all 0.18s", cursor:"pointer", whiteSpace:"nowrap",
+    }}>
+      {icon} {label}
+    </Link>
+  );
+}
+
 function App() {
   const [dark, setDark] = useState(() => localStorage.getItem("briefed-theme") === "dark");
   const t = TRANSLATIONS.en;
 
-  const [news, setNews]             = useState([]);
-  const [status, setStatus]         = useState("idle");
-  const [activeFeed, setActiveFeed] = useState(null);
-
-  // "feed" | "briefing"
-  const [activeTab, setActiveTab]       = useState("feed");
-  const [activeLabel, setActiveLabel]   = useState("All");
+  const location = useLocation();
+  const page = resolvePage(location.pathname, location.search);
+  const activeFeed = FEEDS.find((feed) => feed.key === page.feedKey) || FEEDS[0];
+  const activeTab = page.briefing ? "briefing" : "feed";
+  const activeLabel = String(page.category || "All");
+  const tamilSubActive = Boolean(page.tamil);
+  const { data, status } = useNewsResource(page.valid ? page.endpoint : null);
+  const news = useMemo(() => data || [], [data]);
+  const [briefingState, setBriefingState] = useState(null);
   const [activeSource, setActiveSource] = useState("All");
   const [search, setSearch]             = useState("");
   const [viewMode, setViewMode]         = useState("grid");
   const [advOpen, setAdvOpen]           = useState(false);
 
-  const [tamilSubActive, setTamilSubActive] = useState(false);
-  const [tamilSubNews, setTamilSubNews]     = useState([]);
-  const [tamilSubStatus, setTamilSubStatus] = useState("idle");
+  const currentFeed   = activeFeed;
+  const displayNews   = news;
+  const displayStatus = status;
+  const useCardLayout = !tamilSubActive;
+  const storiesPath = tamilSubActive ? "/tamil" : feedPath(activeFeed.key);
+  const briefingPath = `${feedPath(activeFeed.key)}/briefing`;
 
-  const currentFeed   = activeFeed || FEEDS[0];
-  const displayNews   = tamilSubActive ? tamilSubNews : news;
-  const displayStatus = tamilSubActive ? tamilSubStatus : status;
-  const useCardLayout = activeFeed?.key !== "tamil" && !tamilSubActive;
+  useEffect(() => {
+    setActiveSource("All");
+    setSearch("");
+  }, [page.endpoint]);
 
   useEffect(() => {
     applyTheme(dark);
@@ -49,7 +74,8 @@ function App() {
   const availableLabels = useMemo(() => {
     const c = {};
     displayNews.forEach(i => { const l = i.label || "News"; c[l] = (c[l] || 0) + 1; });
-    return Object.entries(c).sort((a, b) => b[1] - a[1]).map(([label, count]) => ({ label, count }));
+    return Object.entries(c).filter(([label]) => CATEGORY_LABELS.includes(label))
+      .sort((a, b) => b[1] - a[1]).map(([label, count]) => ({ label, count }));
   }, [displayNews]);
 
   const availableSources = useMemo(() => {
@@ -79,62 +105,20 @@ function App() {
     });
   }, [displayNews]);
 
-  const fetchNews = useCallback(async (feed) => {
-    setActiveFeed(feed);
-    setActiveTab("feed");
-    setActiveLabel("All"); setActiveSource("All"); setSearch("");
-    setStatus("loading"); setNews([]);
-    setTamilSubActive(false); setTamilSubNews([]); setTamilSubStatus("idle");
-    try {
-      const res = await fetch(API_BASE + feed.endpoint);
-      if (!res.ok) throw new Error();
-      setNews(await res.json());
-      setStatus("success");
-    } catch { setStatus("error"); }
-  }, []);
-
-  const handleTamilSub = useCallback(async () => {
-    if (tamilSubActive) {
-      setTamilSubActive(false);
-      setActiveLabel("All"); setActiveSource("All"); setSearch("");
-      return;
-    }
-    setTamilSubActive(true);
-    setActiveLabel("All"); setActiveSource("All"); setSearch("");
-    if (tamilSubNews.length > 0) return;
-    setTamilSubStatus("loading");
-    try {
-      const res = await fetch(API_BASE + "/news/tamil");
-      if (!res.ok) throw new Error();
-      setTamilSubNews(await res.json());
-      setTamilSubStatus("success");
-    } catch { setTamilSubStatus("error"); }
-  }, [tamilSubActive, tamilSubNews]);
-
-  useEffect(() => { fetchNews(FEEDS[0]); }, [fetchNews]);
-
-  const showFilters = status === "success" || tamilSubActive;
+  const showFilters = status === "success";
   const showHero    = status === "success" || status === "loading";
 
-  const TabPill = ({ id, label, icon }) => {
-    const on = activeTab === id;
-    return (
-      <button
-        onClick={() => setActiveTab(id)}
-        style={{
-          fontSize:12, fontWeight: on ? 600 : 400,
-          color: on ? currentFeed.ink : "var(--text3)",
-          background: on ? currentFeed.fill : "transparent",
-          border: on ? `1px solid ${currentFeed.accent}40` : "1px solid transparent",
-          borderRadius:100, padding:"6px 16px",
-          display:"flex", alignItems:"center", gap:5,
-          transition:"all 0.18s", cursor:"pointer", whiteSpace:"nowrap",
-        }}
-      >
-        {icon} {label}
-      </button>
-    );
-  };
+  const categoryEmpty = activeLabel !== "All" && status === "success"
+    && !news.some((item) => (item.label || "News") === activeLabel);
+  const briefingUnavailable = page.briefing && briefingState?.key === activeFeed.digestKey
+    && (briefingState.status === "error" || briefingState.empty);
+  const noindex = !page.valid || Boolean(location.search)
+    || (!page.briefing && (search.trim() !== "" || activeSource !== "All"))
+    || (page.briefing ? briefingUnavailable : status === "error" || (status === "success" && news.length === 0) || categoryEmpty);
+
+  if (page.valid && location.pathname !== page.path) {
+    return <Navigate to={page.path + location.search + location.hash} replace />;
+  }
 
   return (
     <div style={{
@@ -142,20 +126,26 @@ function App() {
       background:"var(--bg)", color:"var(--text1)",
       minHeight:"100vh", transition:"background 0.2s, color 0.2s",
     }}>
+      <SEO {...pageMetadata(page)} noindex={noindex} />
       <div style={{ maxWidth:1040, margin:"0 auto", padding:"0 20px 64px" }}>
 
         <Header dark={dark} setDark={setDark} t={t} />
 
         <FeedTabs
-          activeFeed={activeFeed} onSelect={fetchNews}
-          newsCount={news.length} status={status}
+          activeFeed={page.valid ? activeFeed : null}
+          newsCount={news.length} status={tamilSubActive ? "idle" : status}
           t={t} dark={dark}
         />
 
+        {!page.valid ? (
+          <EmptyState icon="404" title="Page not found" sub="This news page or category does not exist.">
+            <Link to="/" style={{ color:"var(--text1)" }}>Return to Briefed</Link>
+          </EmptyState>
+        ) : <>
         {showHero && (
           <HeroBanner
             activeFeed={activeFeed}
-            onReadBriefing={() => setActiveTab("briefing")}
+            briefingPath={briefingPath}
             t={t}
           />
         )}
@@ -167,17 +157,19 @@ function App() {
             border:"1px solid var(--border)", borderRadius:100,
             width:"fit-content", flexWrap:"wrap",
           }}>
-            <TabPill id="feed"     label={t.allStories} icon="📋" />
-            <TabPill id="briefing" label={t.briefing}   icon="✦"  />
+            <TabPill label={t.allStories} icon="📋" on={activeTab === "feed"} to={storiesPath} feed={currentFeed} />
+            <TabPill label={t.briefing} icon="✦" on={activeTab === "briefing"} to={briefingPath} feed={currentFeed} />
           </div>
         )}
 
         {/* ---- BRIEFING VIEW ---- */}
         {activeTab === "briefing" && activeFeed && (
           <BriefingView
+            key={activeFeed.digestKey}
             feedKey={activeFeed.key}
             digestKey={activeFeed.digestKey}
             t={t}
+            onStateChange={setBriefingState}
           />
         )}
 
@@ -186,13 +178,14 @@ function App() {
           <>
             {showFilters && (
               <FilterBar
-                labels={availableLabels} activeLabel={activeLabel} setActiveLabel={v => setActiveLabel(v)}
+                labels={availableLabels} activeLabel={activeLabel}
+                categoryHref={label => categoryPath(activeFeed.key, label, tamilSubActive)}
                 sources={availableSources} activeSource={activeSource} setActiveSource={v => setActiveSource(v)}
                 search={search} setSearch={setSearch}
                 currentFeed={currentFeed} t={t} dark={dark}
                 newsLength={displayNews.length}
                 showTamilChip={activeFeed?.key === "tamil-nadu"}
-                tamilSubActive={tamilSubActive} onTamilSub={handleTamilSub} tamilSubCount={tamilSubNews.length}
+                tamilSubActive={tamilSubActive} tamilSubCount={tamilSubActive ? news.length : 0}
                 advOpen={advOpen} setAdvOpen={setAdvOpen}
               />
             )}
@@ -211,21 +204,6 @@ function App() {
               lastUpdated={lastUpdated}
               showToggle={displayStatus === "success"}
             />
-
-            {status === "idle" && (
-              <EmptyState icon="📰" title={t.whatRead} sub={t.chooseFeed}>
-                <div style={{ display:"flex", justifyContent:"center", gap:10, flexWrap:"wrap" }}>
-                  {FEEDS.map(f => (
-                    <button key={f.key} onClick={() => fetchNews(f)} style={{
-                      fontSize:13, fontWeight:500, padding:"9px 22px", borderRadius:100, border:"none",
-                      background:f.fill, color:f.ink, cursor:"pointer",
-                    }}>
-                      {t.feeds[f.key]}
-                    </button>
-                  ))}
-                </div>
-              </EmptyState>
-            )}
 
             {displayStatus === "loading" && (
               useCardLayout && viewMode === "grid" ? <SkeletonGrid /> : <SkeletonList />
@@ -258,6 +236,7 @@ function App() {
           </>
         )}
 
+        </>}
       </div>
     </div>
   );

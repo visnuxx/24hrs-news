@@ -1,5 +1,8 @@
 ﻿import { useState, useEffect, useMemo, useRef } from "react";
-import { API_BASE, FEEDS, TAMIL_FEED } from "../constants/news.js";
+import { FEEDS, TAMIL_FEED } from "../constants/news.js";
+import { Link } from "react-router-dom";
+import { feedPath } from "../utils/routes.js";
+import useNewsResource from "../utils/useNewsResource.js";
 import { getCat, sourceLabel, initials, timeAgo, formatFullDate, whatsappShare } from "../utils/newsUtils.js";
 const CatBadge = ({ label, dark, size = "sm" }) => {
   const cat = getCat(label);
@@ -101,7 +104,7 @@ const Header = ({ dark, setDark, t }) => {
 };
 
 // ---------- Feed Tabs ----------
-const FeedTabs = ({ activeFeed, onSelect, newsCount, status, t, dark }) => (
+const FeedTabs = ({ activeFeed, newsCount, status, t, dark }) => (
   <div style={{
     display:"grid", gridTemplateColumns:"repeat(2,1fr)",
     background:"var(--surface)", border:"1px solid var(--border)",
@@ -111,7 +114,7 @@ const FeedTabs = ({ activeFeed, onSelect, newsCount, status, t, dark }) => (
       const on = activeFeed?.key === feed.key;
       const count = on && status === "success" ? newsCount : null;
       return (
-        <button key={feed.key} onClick={() => onSelect(feed)} style={{
+        <Link key={feed.key} to={feedPath(feed.key)} aria-current={on ? "page" : undefined} style={{
           fontSize:13, fontWeight: on ? 600 : 400,
           color: on ? feed.ink : "var(--text3)",
           background: on ? "var(--surface2)" : "transparent",
@@ -123,14 +126,14 @@ const FeedTabs = ({ activeFeed, onSelect, newsCount, status, t, dark }) => (
           {on && <span style={{ width:5, height:5, borderRadius:"50%", background:feed.accent, flexShrink:0 }} />}
           {t.feeds[feed.key]}
           {count !== null && <span style={{ fontSize:11, fontWeight:400, opacity:0.5 }}>{count}</span>}
-        </button>
+        </Link>
       );
     })}
   </div>
 );
 
 // ---------- Hero Banner ----------
-const HeroBanner = ({ activeFeed, onReadBriefing, t }) => (
+const HeroBanner = ({ activeFeed, briefingPath, t }) => (
   <div className="hero-brief" style={{
     background:"var(--hero-bg)", border:"1px solid var(--hero-border)",
     borderRadius:"var(--radius-lg)", padding:"24px 28px",
@@ -154,7 +157,7 @@ const HeroBanner = ({ activeFeed, onReadBriefing, t }) => (
       <div style={{ fontSize:13, color:"var(--text2)", lineHeight:1.55 }}>{t.aiSubtitle}</div>
     </div>
     <div style={{ display:"flex", flexDirection:"column", gap:10, flexShrink:0 }}>
-      <button onClick={onReadBriefing} style={{
+      <Link to={briefingPath} style={{
         fontFamily:"'Inter',sans-serif", fontSize:13, fontWeight:600,
         color:"#854F0B", background:"var(--surface)",
         border:"1.5px solid #854F0B", borderRadius:100,
@@ -165,7 +168,7 @@ const HeroBanner = ({ activeFeed, onReadBriefing, t }) => (
         onMouseLeave={e => { e.currentTarget.style.background = "var(--surface)"; e.currentTarget.style.color = "#854F0B"; }}
       >
         {t.readBriefing}
-      </button>
+      </Link>
     </div>
   </div>
 );
@@ -488,21 +491,14 @@ const SkeletonBriefing = () => (
 );
 
 // ---------- Briefing View ----------
-const BriefingView = ({ feedKey, digestKey, t }) => {
-  const [digest, setDigest]   = useState(null);
-  const [status, setStatus]   = useState("loading");
+const BriefingView = ({ feedKey, digestKey, t, onStateChange }) => {
+  const { data: digest, status } = useNewsResource(`/news/briefing/${digestKey}`, true);
   const [activeSlug, setActiveSlug] = useState(null);
   const containerRef = useRef(null);
 
   useEffect(() => {
-    setStatus("loading");
-    setDigest(null);
-    setActiveSlug(null);
-    fetch(`${API_BASE}/news/briefing/${digestKey}`)
-      .then(r => { if (!r.ok) throw new Error(); return r.json(); })
-      .then(d => { setDigest(d); setStatus("success"); })
-      .catch(() => setStatus("error"));
-  }, [digestKey]);
+    onStateChange({ key: digestKey, status, empty: status === "success" && digest.sections.length === 0 });
+  }, [digestKey, status, digest, onStateChange]);
 
   // Intersection observer to highlight active section in jump nav
   useEffect(() => {
@@ -606,12 +602,12 @@ const BriefingView = ({ feedKey, digestKey, t }) => {
 
 // ---------- Filter Bar ----------
 const FilterBar = ({
-  labels, activeLabel, setActiveLabel,
+  labels, activeLabel, categoryHref,
   sources, activeSource, setActiveSource,
   search, setSearch,
   currentFeed, t, dark,
   newsLength,
-  showTamilChip, tamilSubActive, onTamilSub, tamilSubCount,
+  showTamilChip, tamilSubActive, tamilSubCount,
   advOpen, setAdvOpen,
 }) => {
   const chip = (on, feed) => ({
@@ -641,14 +637,14 @@ const FilterBar = ({
       </div>
 
       <div className="chip-scroll" style={{ marginBottom:12 }}>
-        <button style={chip(activeLabel === "All", cf)} onClick={() => setActiveLabel("All")}>
+        <Link style={chip(activeLabel === "All", cf)} to={categoryHref("All")} aria-current={activeLabel === "All" ? "page" : undefined}>
           {t.all} <span style={{ opacity:0.5, fontSize:11 }}>{newsLength}</span>
-        </button>
+        </Link>
         {labels.map(({ label, count }) => (
-          <button key={label} style={chip(activeLabel === label, cf)} onClick={() => setActiveLabel(label)}>
+          <Link key={label} style={chip(activeLabel === label, cf)} to={categoryHref(label)} aria-current={activeLabel === label ? "page" : undefined}>
             {getCat(label).icon} {label}
             <span style={{ opacity:0.5, fontSize:11 }}>{count}</span>
-          </button>
+          </Link>
         ))}
       </div>
 
@@ -661,12 +657,12 @@ const FilterBar = ({
             <div style={{ marginBottom:14 }}>
               <div style={{ fontSize:10, fontWeight:700, textTransform:"uppercase", letterSpacing:0.8, color:"var(--text3)", marginBottom:7 }}>{t.language}</div>
               <div className="chip-scroll">
-                <button style={chip(!tamilSubActive, currentFeed)} onClick={() => tamilSubActive && onTamilSub()}>
+                <Link style={chip(!tamilSubActive, currentFeed)} to="/tamil-nadu" aria-current={!tamilSubActive ? "page" : undefined}>
                   English {!tamilSubActive && <span style={{ opacity:0.5, fontSize:11 }}>{newsLength}</span>}
-                </button>
-                <button style={chip(tamilSubActive, TAMIL_FEED)} onClick={() => !tamilSubActive && onTamilSub()}>
+                </Link>
+                <Link style={chip(tamilSubActive, TAMIL_FEED)} to="/tamil" aria-current={tamilSubActive ? "page" : undefined}>
                   தமிழ் {tamilSubActive && tamilSubCount > 0 && <span style={{ opacity:0.5, fontSize:11 }}>{tamilSubCount}</span>}
-                </button>
+                </Link>
               </div>
             </div>
           )}
@@ -721,7 +717,7 @@ const FeedMeta = ({ label, count, t, viewMode, setViewMode, lastUpdated, showTog
             { key:"grid", icon:<svg width="13" height="13" viewBox="0 0 14 14" fill="currentColor"><rect x="0" y="0" width="6" height="6" rx="1.2"/><rect x="8" y="0" width="6" height="6" rx="1.2"/><rect x="0" y="8" width="6" height="6" rx="1.2"/><rect x="8" y="8" width="6" height="6" rx="1.2"/></svg> },
             { key:"list", icon:<svg width="13" height="13" viewBox="0 0 14 14" fill="currentColor"><rect x="0" y="1" width="14" height="2.5" rx="1.2"/><rect x="0" y="5.75" width="14" height="2.5" rx="1.2"/><rect x="0" y="10.5" width="14" height="2.5" rx="1.2"/></svg> },
           ].map(({ key, icon }) => (
-            <button key={key} onClick={() => setViewMode(key)} style={{
+            <button key={key} aria-label={`${key === "grid" ? "Grid" : "List"} view`} aria-pressed={viewMode === key} onClick={() => setViewMode(key)} style={{
               width:30, height:30, borderRadius:6, border:"none",
               background: viewMode === key ? "var(--surface2)" : "transparent",
               color: viewMode === key ? "var(--text1)" : "var(--text3)",

@@ -9,3 +9,5 @@ backend/.cache/
 env/
 backend/.env
 frontend/.env
+frontend/test-results/
+frontend/playwright-report/

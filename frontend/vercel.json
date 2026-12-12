@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "trailingSlash": false,
+  "routes": [
+    { "handle": "filesystem" },
+    {
+      "src": "/(tamil|(?:tamil-nadu|world)(?:/(?:briefing|politics|business|technology|sports|crime|entertainment|health|climate|world|conflict|news))?)/?",
+      "dest": "/$1/index.html"
+    },
+    {
+      "src": "/.*",
+      "dest": "/404.html",
+      "status": 404,
+      "headers": { "X-Robots-Tag": "noindex, follow" }
+    }
+  ]
+}
